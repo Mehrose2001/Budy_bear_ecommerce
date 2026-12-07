@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withBackend } from "@/lib/withBackend";
 import { isLiveBackendConfigured } from "@/lib/backendMode";
-import { getBearerToken, getRequestUser } from "@/lib/supabase/server";
+import { getBearerToken, getRequestUser } from "@/lib/auth/session";
 import { listWishlist, removeWishlistItem } from "@/services/contentService";
 
 export async function DELETE(request, { params }) {

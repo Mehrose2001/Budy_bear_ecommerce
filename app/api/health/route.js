@@ -14,7 +14,6 @@ import {
 import { isMediaRootConfigured, mediaRootPath } from "@/lib/mediaRoot";
 import { pingMysql, queryOne } from "@/lib/db";
 import { CODE_VERSION } from "@/lib/release";
-import { importMissingSupabaseOrders, mysqlOrderCount } from "@/services/hostinger/importSupabaseOrders";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,14 +30,11 @@ export async function GET() {
     } catch {
       mysqlUserCount = null;
     }
-    mysqlOrderCountValue = await mysqlOrderCount();
-    if (useHostingerBackend() && mysqlOrderCountValue === 0) {
-      try {
-        await importMissingSupabaseOrders({ force: true });
-        mysqlOrderCountValue = await mysqlOrderCount();
-      } catch (error) {
-        console.warn("Health order import skipped:", error?.message || error);
-      }
+    try {
+      const orders = await queryOne("SELECT COUNT(*) AS n FROM orders");
+      mysqlOrderCountValue = Number(orders?.n || 0);
+    } catch {
+      mysqlOrderCountValue = null;
     }
   }
   return NextResponse.json({
@@ -53,9 +49,11 @@ export async function GET() {
     supabaseAnonSet: Boolean(anonKey),
     env: getSupabaseEnvDebug(),
     hasServiceRoleKey: Boolean(getServiceRoleKey()),
-    orderDeleteMode: Boolean(getServiceRoleKey())
-      ? "service_role"
-      : "admin_jwt_fallback",
+    orderDeleteMode: useHostingerBackend()
+      ? "hostinger_mysql"
+      : Boolean(getServiceRoleKey())
+        ? "service_role"
+        : "admin_jwt_fallback",
     smtpConfigured: isSmtpConfigured(),
     mysqlConfigured: isMysqlConfigured(),
     mysqlOk: Boolean(mysql.ok),

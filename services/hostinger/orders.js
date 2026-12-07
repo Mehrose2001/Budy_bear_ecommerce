@@ -4,8 +4,6 @@ import { query, queryOne, withTransaction } from "@/lib/db";
 import { asJson, nextId, normalizeMysqlRow, normalizeMysqlRows } from "@/lib/mysql/helpers";
 import { mapOrder, toDbOrderStatus, toDbPaymentStatus } from "@/lib/mappers";
 import { orderPhone, phonesMatch, toPublicTrackOrder } from "@/lib/orderTracking";
-import { importMissingSupabaseOrders } from "@/services/hostinger/importSupabaseOrders";
-
 function withItems(orderRow) {
   if (!orderRow) return null;
   const fallbackItems = (orderRow.order_items || []).map((item) => ({
@@ -181,11 +179,6 @@ export async function getUserOrders(userId) {
 }
 
 export async function getAllOrders() {
-  try {
-    await importMissingSupabaseOrders();
-  } catch (error) {
-    console.warn("Supabase order import skipped:", error?.message || error);
-  }
   const rows = normalizeMysqlRows(await query("SELECT * FROM orders ORDER BY created_at DESC"));
   const results = [];
   for (const row of rows) {

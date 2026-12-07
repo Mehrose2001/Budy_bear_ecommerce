@@ -1,11 +1,9 @@
-import { createClient } from "@supabase/supabase-js";
 import { adminLoginEmail } from "@/data/admin";
-import { AppError, throwIf } from "@/lib/errors";
+import { AppError } from "@/lib/errors";
 import { query, queryOne } from "@/lib/db";
 import { asJson, nextId, normalizeMysqlRow } from "@/lib/mysql/helpers";
 import { mapProfile } from "@/lib/mappers";
 import { hashPassword, verifyPassword, assertPassword } from "@/lib/auth/passwords";
-import { getSupabaseConfig, isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   createResetToken,
   hashResetToken,
@@ -59,15 +57,6 @@ function tokensFor(user) {
   return sessionPayload(user, signAccessToken(user), signRefreshToken(user));
 }
 
-function supabaseAuthClient() {
-  if (!isSupabaseConfigured()) return null;
-  const { url, anonKey } = getSupabaseConfig();
-  if (!url || !anonKey) return null;
-  return createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
 async function upsertLocalAccount({ id, email, password, fullName, phone, role, allowShortPassword = false }) {
   const passwordHash = await hashPassword(password, { allowShort: allowShortPassword });
   const existing = await queryOne("SELECT id FROM users WHERE email = ?", [email]);
@@ -102,43 +91,6 @@ async function upsertLocalAccount({ id, email, password, fullName, phone, role, 
   return loadMappedProfile(userId);
 }
 
-async function importVerifiedSupabaseUser(email, password) {
-  const client = supabaseAuthClient();
-  if (!client) return null;
-  let timer;
-  try {
-    const { data, error } = await Promise.race([
-      client.auth.signInWithPassword({ email, password }),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("supabase_auth_timeout")), 8_000);
-      }),
-    ]);
-    if (error || !data?.user) {
-      if (error) console.warn("Hostinger login: Supabase check failed.", error.message);
-      return null;
-    }
-    const authUser = data.user;
-    const role = email === adminLoginEmail() ? "admin" : "customer";
-    return upsertLocalAccount({
-      id: authUser.id,
-      email,
-      password,
-      fullName: authUser.user_metadata?.full_name || (role === "admin" ? "Budy Bear" : "Customer"),
-      phone: authUser.user_metadata?.phone || "",
-      role,
-      allowShortPassword: true,
-    });
-  } catch (error) {
-    if (error?.message === "supabase_auth_timeout") {
-      throw new AppError("Sign-in is taking too long. Please try again.", 503);
-    }
-    console.warn("Hostinger login: Supabase check threw.", error.message);
-    throw new AppError("Sign-in is temporarily unavailable. Please try again.", 503);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function importBootstrapAdmin(email, password) {
   if (email !== adminLoginEmail()) return null;
   const bootstrap = String(process.env.ADMIN_BOOTSTRAP_PASSWORD || "");
@@ -157,20 +109,21 @@ export async function loginWithPassword(email, password, attemptKey = "unknown")
   if (!email || !password) throw new AppError("Email and password are required.", 400);
   const address = normalizedEmail(email);
   const user = await queryOne("SELECT * FROM users WHERE email = ?", [address]);
-  if (user?.password_hash && Number(user.password_needs_reset) !== 1) {
+  if (user?.password_hash) {
     const ok = await verifyPassword(password, user.password_hash);
     if (!ok) throw new AppError("Invalid email or password.", 401);
-    await query("UPDATE users SET last_sign_in_at = ? WHERE id = ?", [new Date(), user.id]);
+    await query(
+      "UPDATE users SET last_sign_in_at = ?, password_needs_reset = 0 WHERE id = ?",
+      [new Date(), user.id]
+    );
     const profile = await loadMappedProfile(user.id);
     if (!profile) throw new AppError("Invalid email or password.", 401);
     return tokensFor(profile);
   }
 
-  const imported =
-    (await importVerifiedSupabaseUser(address, password)) ||
-    (await importBootstrapAdmin(address, password));
-  if (!imported) throw new AppError("Invalid email or password.", 401);
-  return tokensFor(imported);
+  const imported = await importBootstrapAdmin(address, password);
+  if (imported) return tokensFor(imported);
+  throw new AppError("Invalid email or password.", 401);
 }
 
 export async function refreshWithToken(token) {

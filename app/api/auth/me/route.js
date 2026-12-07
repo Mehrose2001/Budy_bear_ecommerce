@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ADMIN_TOKEN, DEMO_ADMIN } from "@/data/admin";
 import { withBackend } from "@/lib/withBackend";
 import { isLiveBackendConfigured } from "@/lib/backendMode";
-import { getRequestUser } from "@/lib/supabase/server";
+import { getRequestUser } from "@/lib/auth/session";
 import { updateAdminAccount } from "@/services/authService";
 import { getAccessToken, isAdminRequest } from "@/lib/adminAuth";
 

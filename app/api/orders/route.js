@@ -4,7 +4,7 @@ import { createOrder as createMemoryOrder } from "@/lib/orders";
 import { withBackend } from "@/lib/withBackend";
 import { sendOrderPlacedEmail } from "@/lib/orderEmail";
 import { isLiveBackendConfigured } from "@/lib/backendMode";
-import { getRequestUser, getBearerToken } from "@/lib/supabase/server";
+import { getBearerToken, getRequestUser } from "@/lib/auth/session";
 import { computeCheckoutTotals } from "@/lib/checkoutTotals";
 import { getStorefrontSettings } from "@/lib/catalog";
 import { normalizeOffer } from "@/lib/storeOffer";

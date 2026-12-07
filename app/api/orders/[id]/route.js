@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getOrderById as getMemoryOrder } from "@/lib/orders";
 import { withBackend } from "@/lib/withBackend";
 import { isLiveBackendConfigured } from "@/lib/backendMode";
-import { getBearerToken, getRequestUser } from "@/lib/supabase/server";
+import { getBearerToken, getRequestUser } from "@/lib/auth/session";
 import { getOrderById } from "@/services/orderService";
 
 export async function GET(request, { params }) {

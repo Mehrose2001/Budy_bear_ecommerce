@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withBackend } from "@/lib/withBackend";
 import { isLiveBackendConfigured } from "@/lib/backendMode";
-import { getRequestUser } from "@/lib/supabase/server";
+import { getRequestUser } from "@/lib/auth/session";
 import { addReview, listReviews } from "@/lib/catalogStore";
 import { createReview, getProductReviews } from "@/services/reviewService";
 import { AppError } from "@/lib/errors";
